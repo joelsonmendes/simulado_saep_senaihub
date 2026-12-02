@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "outputDirectory": "public",
+  "functions": {
+    "api/index.py": { "includeFiles": "interface.html" }
+  },
+  "rewrites": [
+    { "source": "/", "destination": "/api/index" },
+    { "source": "/api/:rota(login|sair|entrar|entregar)", "destination": "/api/index?rota=:rota" },
+    { "source": "/api/docente/:rota*", "destination": "/api/index?rota=docente/:rota*" }
+  ]
+}

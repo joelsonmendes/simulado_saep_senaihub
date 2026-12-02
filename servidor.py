@@ -16,11 +16,38 @@ from urllib.parse import urlsplit
 from questoes import QUESTOES, TOTAL_M, TOTAL_P
 
 BASE = Path(__file__).resolve().parent
-CHAVE = os.environ.get("SAEP_SENHA") or secrets.token_urlsafe(12)
-SESSAO = secrets.token_urlsafe(32)
+ONLINE = bool(os.environ.get("VERCEL") or os.environ.get("DATABASE_URL"))
+CHAVE = os.environ.get("SAEP_SENHA") or (None if ONLINE else secrets.token_urlsafe(12))
+SEGREDO_SESSAO = os.environ.get("SAEP_SESSAO") or (None if ONLINE else secrets.token_urlsafe(32))
+DURACAO_SESSAO = 8 * 60 * 60
+COOKIE_FLAGS = "HttpOnly; SameSite=Strict; Path=/" + ("; Secure" if ONLINE else "")
+
+
+class BancoPostgres:
+    def __init__(self, conexao):
+        self.conexao = conexao
+
+    def execute(self, sql, parametros=()):
+        if sql == "BEGIN IMMEDIATE":
+            # Preserva a serialização das escritas do banco local.
+            return self.conexao.execute("SELECT pg_advisory_xact_lock(81202611)")
+        if sql.startswith("INSERT OR IGNORE"):
+            sql = sql.replace("INSERT OR IGNORE", "INSERT", 1) + " ON CONFLICT (pin) DO NOTHING"
+        return self.conexao.execute(sql.replace("rowid DESC", "id DESC").replace("COLLATE NOCASE", "").replace("?", "%s"), parametros)
+
 
 @contextmanager
 def banco():
+    if ONLINE:
+        import psycopg
+        from psycopg.rows import dict_row
+
+        with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=5, row_factory=dict_row,
+                              prepare_threshold=None) as conexao:
+            conexao.execute("SET LOCAL search_path = simulado_saep, pg_catalog")
+            yield BancoPostgres(conexao)
+        return
+
     db = sqlite3.connect(os.environ.get("SAEP_BANCO", BASE / "resultados_saep_v2.sqlite3"))
     db.row_factory = sqlite3.Row
     try:
@@ -28,6 +55,27 @@ def banco():
             yield db
     finally:
         db.close()
+
+
+def assinar_sessao(valor):
+    return hmac.digest(SEGREDO_SESSAO.encode(), valor.encode(), "sha256").hex()
+
+
+def emitir_sessao():
+    valor = f"{int(time.time()) + DURACAO_SESSAO}.{secrets.token_urlsafe(24)}"
+    return f"{valor}.{assinar_sessao(valor)}"
+
+
+def sessao_valida(token):
+    if not SEGREDO_SESSAO or len(token) > 150:
+        return False
+    try:
+        corpo, assinatura = token.rsplit(".", 1)
+        validade, _ = corpo.split(".", 1)
+        return int(validade) > time.time() and hmac.compare_digest(assinatura.encode(), assinar_sessao(corpo).encode())
+    except ValueError:
+        return False
+
 
 def iniciar_banco():
     with banco() as db:
@@ -89,8 +137,9 @@ class Servidor(BaseHTTPRequestHandler):
         self.wfile.write(dados)
 
     def docente(self):
-        return any(hmac.compare_digest(item.strip().encode(), f"saep={SESSAO}".encode())
-                   for item in self.headers.get("Cookie", "").split(";"))
+        return any(sessao_valida(item.strip().removeprefix("saep="))
+                   for item in self.headers.get("Cookie", "").split(";")
+                   if item.strip().startswith("saep="))
 
     def do_GET(self):
         rota = urlsplit(self.path).path
@@ -134,7 +183,7 @@ class Servidor(BaseHTTPRequestHandler):
 
     def do_POST(self):
         rota = urlsplit(self.path).path
-        if self.headers.get_content_type() != "application/json":
+        if self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower() != "application/json":
             self.responder(415, {"erro": "Formato inválido."})
             return
         try:
@@ -146,13 +195,16 @@ class Servidor(BaseHTTPRequestHandler):
                 raise ValueError("Solicitação inválida.")
             if rota == "/api/login":
                 senha = str(dados.get("senha", ""))
+                if not CHAVE or not SEGREDO_SESSAO:
+                    self.responder(503, {"erro": "O acesso docente precisa ser configurado."})
+                    return
                 if not hmac.compare_digest(senha.encode(), CHAVE.encode()):
                     self.responder(401, {"erro": "Senha incorreta."})
                     return
-                self.responder(200, {}, headers={"Set-Cookie": f"saep={SESSAO}; HttpOnly; SameSite=Strict; Path=/"})
+                self.responder(200, {}, headers={"Set-Cookie": f"saep={emitir_sessao()}; Max-Age={DURACAO_SESSAO}; {COOKIE_FLAGS}"})
                 return
             if rota == "/api/sair":
-                self.responder(200, {}, headers={"Set-Cookie": "saep=; Max-Age=0; HttpOnly; SameSite=Strict; Path=/"})
+                self.responder(200, {}, headers={"Set-Cookie": f"saep=; Max-Age=0; {COOKIE_FLAGS}"})
                 return
             if rota.startswith("/api/docente/") and not self.docente():
                 self.responder(401, {"erro": "Entre no painel do docente."})
@@ -185,12 +237,13 @@ class Servidor(BaseHTTPRequestHandler):
             if turma is None or not turma["aberta"]:
                 raise ValueError("PIN inválido ou turma encerrada.")
             identidade = unicodedata.normalize("NFC", nome.casefold())
-            try:
-                token = secrets.token_urlsafe(32)
-                db.execute("INSERT INTO tentativas (token, pin, aluno, identidade) VALUES (?, ?, ?, ?)",
-                           (token, pin, nome, identidade))
-            except sqlite3.IntegrityError:
-                raise ValueError("Já existe uma entrada com esse nome na turma. Retome no navegador em que você iniciou ou procure o docente.") from None
+            token = secrets.token_urlsafe(32)
+            cursor = db.execute(
+                "INSERT INTO tentativas (token, pin, aluno, identidade) VALUES (?, ?, ?, ?) "
+                "ON CONFLICT (pin, identidade) DO NOTHING", (token, pin, nome, identidade)
+            )
+            if not cursor.rowcount:
+                raise ValueError("Já existe uma entrada com esse nome na turma. Retome no navegador em que você iniciou ou procure o docente.")
             return {"token": token, "turma": turma["nome"], "nome": nome,
                     "questoes": [{k: v for k, v in q.items() if k != "correta"} for q in QUESTOES]}
         if rota == "/api/entregar":
@@ -212,7 +265,8 @@ class Servidor(BaseHTTPRequestHandler):
         raise ValueError("Operação desconhecida.")
 
 if __name__ == "__main__":
-    iniciar_banco()
+    if not ONLINE:
+        iniciar_banco()
     porta = int(os.environ.get("SAEP_PORTA", "8080"))
     servidor = ThreadingHTTPServer(("0.0.0.0", porta), Servidor)
     print(f"Docente: http://localhost:{porta}/", flush=True)
