@@ -1,0 +1,33 @@
+SIMULADO SAEP 2026
+Aplicação em rede local | Técnico em Energias Renováveis
+
+1. Extraia o ZIP no computador do docente. É necessário Python 3.9 ou superior.
+2. No Windows, abra INICIAR_WINDOWS.bat. Em outros sistemas, execute
+   python3 servidor.py no terminal, dentro da pasta extraída.
+3. Abra http://localhost:8080 no computador do docente. Clique em Docente e
+   informe a senha exibida no terminal. Mantenha a janela do servidor aberta.
+4. Crie uma turma. Compartilhe com os alunos o PIN de seis dígitos e o
+   endereço para alunos exibido no terminal. Use uma rede local confiável.
+   Se o endereço não abrir, confirme se os aparelhos estão na mesma rede,
+   se a rede permite comunicação entre dispositivos e se a porta TCP 8080
+   está liberada no firewall para a rede privada.
+5. O aluno entra com nome completo e PIN, responde aos 11 itens e envia.
+   A nota é exibida após a entrega. A tentativa pode ser retomada na mesma
+   aba após atualizar a página. O nome identifica a tentativa na turma.
+6. No painel docente, selecione a turma e clique em Atualizar. O relatório
+   pode ser impresso ou salvo como PDF. O CSV contém os resultados nominais.
+   Encerre a turma depois de conferir as entregas pendentes.
+
+Questões
+6 itens de Matemática e 5 de Língua Portuguesa, adaptados das atividades
+guiadas dos PDFs Aulão SAEP 2026, com quatro alternativas e uma correta. Cada acerto vale um ponto. As médias
+consideram as provas entregues, com todos os itens de cada área.
+
+Dados e acesso
+Os dados ficam no arquivo resultados_saep_v2.sqlite3, criado ao iniciar. Restrinja
+o acesso a esse arquivo e às exportações, pois contêm nomes e resultados.
+A versão de verdadeiro ou falso usa outro banco. Consulte os resultados
+anteriores pelo aplicativo daquela versão. Crie turmas e PINs na V2.
+Para fazer backup, pare o servidor e copie a pasta. Por padrão, uma nova
+senha docente é gerada a cada início. Não exponha a aplicação à internet:
+a configuração fornecida usa HTTP e foi elaborada para aplicação local.
