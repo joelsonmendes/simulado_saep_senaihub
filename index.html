@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulado SAEP 2026 · SENAI Hub</title>
+<style>
+:root{color-scheme:light;font:16px/1.55 system-ui,sans-serif;color:#16283c;background:#edf2f8;--navy:#102b4c;--blue:#195482;--orange:#ffab61}
+*{box-sizing:border-box}body{margin:0}header{background:var(--navy);color:white;border-bottom:4px solid var(--orange)}.wrap,main,footer{max-width:960px;margin:auto;padding:24px}header .wrap{display:flex;justify-content:space-between;gap:20px;align-items:center;flex-wrap:wrap}header p{margin:0;color:#bcd5eb;font-size:.9rem}h1,h2,h3,p{overflow-wrap:anywhere}h1{margin:0;font-size:clamp(1.65rem,5vw,2.6rem)}h2{line-height:1.2}nav{display:flex;gap:.5rem}button,.button{font:inherit;font-weight:650;border:1px solid transparent;border-radius:9px;padding:9px 15px;cursor:pointer;background:var(--blue);color:white;text-decoration:none;display:inline-block}button:disabled{opacity:.55;cursor:wait}.secondary{background:white;color:var(--navy);border-color:#b8c9da}.accent{background:var(--orange);color:#2c1d11}section,fieldset{background:white;border:1px solid #d7e2ef;border-radius:14px;padding:clamp(15px,4vw,28px);margin:0 0 14px}section>h2:first-child{margin-top:0}.entry{max-width:540px}label{font-weight:650}input:not([type=radio]),select{display:block;width:100%;font:inherit;padding:.65rem .8rem;border:1px solid #8297ad;border-radius:8px;margin:.3rem 0 1rem}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #c46611;outline-offset:3px}.row,.stats{display:flex;flex-wrap:wrap;gap:12px;align-items:center}.stats>div{flex:1;min-width:132px;background:#f0f5fb;border-radius:9px;padding:12px}.stats strong{display:block;font-size:1.3rem}legend{font-weight:750;padding:0 8px}fieldset p{margin:0 0 .8rem}.choice{display:inline-flex;align-items:center;gap:8px;border:1px solid #bdcddd;border-radius:9px;padding:8px 13px;cursor:pointer}.choice:has(input:checked){background:#dcecfb;border-color:var(--blue)}input[type=radio]{accent-color:var(--blue);width:18px;height:18px}.message{color:#9b3021;font-weight:650}.message:empty{display:none}progress{width:100%;height:16px;accent-color:var(--blue)}.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:9px;border-bottom:1px solid #d7e2ef;vertical-align:top}th{background:#eff5fb}footer{color:#4b6075;font-size:.9rem}.muted{color:#4b6075}details{margin-top:16px}summary{cursor:pointer;font-weight:700}
+@media print{header nav,.no-print,footer{display:none!important}main{max-width:none;padding:0}body{background:white}section{break-inside:auto}}
+.suporte{margin:12px 0 18px;padding:14px;background:#f1f6fb;border:1px solid #d7e2ef;border-radius:10px}.suporte table{background:white}.alternativas{display:grid;gap:9px}.alternativas .choice{align-items:flex-start}.alternativas input{flex:none;margin-top:4px}.barra{display:grid;grid-template-columns:minmax(68px,100px) 1fr minmax(62px,84px);gap:8px;align-items:center;margin:7px 0}.barra b{display:block;background:#195482;height:15px;border-radius:0 5px 5px 0}.display{flex:1;min-width:180px;background:#102b4c;color:white;padding:12px;border-radius:8px}.display strong{display:block;color:#a5f3da;font:700 1.1rem monospace}.modulo{width:160px;height:80px;border:4px solid #102b4c;margin:0 0 12px;background:repeating-linear-gradient(90deg,transparent 0 24px,#8db5d9 24px 26px),repeating-linear-gradient(0deg,#195482 0 21px,#8db5d9 21px 23px)}
+</style>
+</head>
+<body>
+<header><div class="wrap"><div><p>SENAI Hub · Técnico em Energias Renováveis</p><h1>Simulado SAEP 2026</h1></div><nav aria-label="Áreas do simulado"><button id="aluno" class="accent">Aluno</button><button id="docente" class="secondary">Docente</button></nav></div></header>
+<main id="app"></main>
+<footer>Matemática aplicada e Língua Portuguesa · Aulão SAEP 2026</footer>
+<script>
+const app = document.querySelector('#app');
+const chaveLocal = 'saep-2026-v2-tentativa';
+let prova = JSON.parse(sessionStorage.getItem(chaveLocal) || 'null');
+let pinAtual = '';
+let tela = 'aluno';
+const pct = (acertos, total) => total ? new Intl.NumberFormat('pt-BR', {style:'percent',maximumFractionDigits:1}).format(acertos/total) : '—';
+const esc = valor => String(valor).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const mensagem = texto => { const aviso = document.querySelector('.message'); if (aviso) aviso.textContent = texto; };
+const salvar = () => sessionStorage.setItem(chaveLocal, JSON.stringify(prova));
+
+async function api(rota, dados) {
+    const resposta = await fetch('/api/' + rota, dados === undefined ? {} : {
+        method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(dados)
+    });
+    const json = await resposta.json();
+    if (!resposta.ok) throw new Error(json.erro);
+    return json;
+}
+
+function formulario(acao) {
+    const form = app.querySelector('form');
+    form.addEventListener('submit', async evento => {
+        evento.preventDefault();
+        const botao = evento.submitter;
+        botao.disabled = true;
+        mensagem('');
+        try { await acao(Object.fromEntries(new FormData(form))); }
+        catch (erro) { mensagem(erro.message === 'Failed to fetch' ? 'Sem conexão com o simulado. Tente novamente.' : erro.message); }
+        finally { botao.disabled = false; }
+    });
+}
+
+function mostrarAluno() {
+    tela = 'aluno';
+    if (prova?.resultado) { mostrarResultado(); return; }
+    if (prova) { mostrarProva(); return; }
+    app.innerHTML = `<section class="entry"><h2>Acesso do aluno</h2><p>Informe o PIN fornecido pelo docente e seu nome completo. Suas respostas serão usadas na correção e no relatório da turma.</p>
+      <form><label for="pin">PIN da turma</label><input id="pin" name="pin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required>
+      <label for="nome">Nome completo</label><input id="nome" name="nome" autocomplete="name" maxlength="120" required>
+      <p class="message" role="alert"></p><button type="submit">Iniciar simulado</button></form></section>`;
+    formulario(async dados => {
+        prova = await api('entrar', dados);
+        prova.respostas = Array(prova.questoes.length).fill(null);
+        salvar();
+        mostrarProva();
+    });
+}
+
+function suporte(q) {
+    if (q.visual === 'grafico') {
+        const maximo = Math.max(...q.linhas.map(([,valor]) => valor));
+        return `<figure class="suporte"><figcaption><strong>Geração mensal em kWh</strong></figcaption>
+          ${q.linhas.map(([mes,valor]) => `<div class="barra"><span>${esc(mes)}</span><b aria-hidden="true" style="width:${100*valor/maximo}%"></b><span>${valor} kWh</span></div>`).join('')}</figure>`;
+    }
+    if (q.visual === 'display') {
+        return `<div class="row suporte">${q.titulos.map((titulo,i) => `<div class="display">${esc(titulo)}<strong>${esc(q.linhas[0][i])}</strong></div>`).join('')}</div>`;
+    }
+    if (q.visual === 'sequencia') {
+        return `<ol class="suporte">${q.linhas.map(([ordem,acao]) => `<li><strong>${esc(ordem)}</strong> — ${esc(acao)}</li>`).join('')}</ol>`;
+    }
+    return `<div class="suporte scroll">${q.visual === 'modulo' ? '<div class="modulo" role="img" aria-label="Esquema de um módulo fotovoltaico retangular. As dimensões estão na tabela."></div>' : ''}
+      <table><thead><tr>${q.titulos.map(t => `<th scope="col">${esc(t)}</th>`).join('')}</tr></thead>
+      <tbody>${q.linhas.map(linha => `<tr>${linha.map(celula => `<td>${esc(celula)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+
+function mostrarProva() {
+    app.innerHTML = `<section><h2>${esc(prova.turma)}</h2><p>${esc(prova.nome)} · Leia a situação e o suporte de cada questão. Selecione uma única alternativa.</p>
+      <label for="progresso" id="contador"></label><progress id="progresso" max="${prova.questoes.length}"></progress></section>
+      <form>${prova.questoes.map((q, i) => `<fieldset><legend>${i+1}. ${esc(q.area)}</legend><p>${esc(q.texto)}</p>
+        ${suporte(q)}<p id="enunciado-${i}"><strong>${esc(q.comando)}</strong></p><div class="alternativas">
+        ${q.alternativas.map((texto, valor) => `<label class="choice"><input type="radio" name="q${i}" value="${valor}" aria-describedby="enunciado-${i}" required ${prova.respostas[i]===valor?'checked':''}><span><strong>${'ABCD'[valor]}.</strong> ${esc(texto)}</span></label>`).join('')}
+      </div></fieldset>`).join('')}
+      <p class="message" role="alert"></p><button type="submit">Finalizar e ver resultado</button></form>`;
+    const progresso = () => {
+        const n = prova.respostas.filter(v => v !== null).length;
+        document.querySelector('#progresso').value = n;
+        document.querySelector('#contador').textContent = `${n} de ${prova.questoes.length} respondidas`;
+    };
+    progresso();
+    app.querySelector('form').addEventListener('change', ({target}) => {
+        prova.respostas[Number(target.name.slice(1))] = Number(target.value);
+        salvar();
+        progresso();
+    });
+    formulario(async () => {
+        if (!confirm('Confirmar a entrega? Depois de enviar, as respostas ficam registradas.')) return;
+        prova.resultado = await api('entregar', {token:prova.token,respostas:prova.respostas});
+        salvar();
+        mostrarResultado();
+        window.scrollTo(0,0);
+    });
+}
+
+function mostrarResultado() {
+    const r = prova.resultado;
+    app.innerHTML = `<section><h2>Resultado individual</h2><p>${esc(prova.nome)} · ${esc(prova.turma)}</p>
+      <div class="stats"><div><strong>${r.acertos}/${r.total}</strong>Acertos</div><div><strong>${pct(r.acertos,r.total)}</strong>Aproveitamento</div>
+      <div><strong>${r.matematica}/${r.totalMatematica}</strong>Matemática</div><div><strong>${r.portugues}/${r.totalPortugues}</strong>Português</div></div>
+      <p>Entrega registrada.</p><button class="secondary" id="sair-aluno">Sair do resultado</button></section>`;
+    document.querySelector('#sair-aluno').onclick = () => { prova = null; sessionStorage.removeItem(chaveLocal); mostrarAluno(); };
+}
+
+function login() {
+    app.innerHTML = `<section class="entry"><h2>Acesso do docente</h2><form><label for="senha">Senha exibida no computador que iniciou o simulado</label>
+    <input id="senha" type="password" name="senha" autocomplete="current-password" required><p class="message" role="alert"></p><button type="submit">Entrar no painel</button></form></section>`;
+    formulario(async dados => { await api('login', dados); await mostrarDocente(); });
+}
+
+async function mostrarDocente() {
+    tela = 'docente';
+    app.innerHTML = '<section><p>Carregando painel…</p></section>';
+    let turmas;
+    try { turmas = await api('docente/turmas'); }
+    catch (erro) {
+        if (tela !== 'docente') return;
+        if (erro.message === 'Entre no painel do docente.') login();
+        else app.innerHTML = `<section><p role="alert">${esc(erro.message)}</p></section>`;
+        return;
+    }
+    if (tela !== 'docente') return;
+    if (!turmas.some(t => t.pin === pinAtual)) pinAtual = turmas[0]?.pin || '';
+    app.innerHTML = `<section class="no-print"><div class="row"><h2>Painel do docente</h2><button class="secondary" id="sair">Sair do painel</button></div>
+      <form><label for="turma">Nome da nova turma</label><input id="turma" name="nome" maxlength="100" placeholder="Ex. Técnico em Energias Renováveis" required>
+      <button type="submit">Criar turma e gerar PIN</button></form>
+      <p class="message" role="alert"></p></section>
+      ${turmas.length ? `<section class="no-print"><label for="turmas">Turma do relatório</label><select id="turmas">${turmas.map(t => `<option value="${t.pin}" ${t.pin===pinAtual?'selected':''}>${esc(t.nome)} · ${t.pin}</option>`).join('')}</select></section>` : ''}
+      <div id="relatorio"></div>`;
+    formulario(async dados => { pinAtual = (await api('docente/criar', dados)).pin; await mostrarDocente(); });
+    document.querySelector('#sair').onclick = async () => {
+        try { await api('sair', {}); if (tela === 'docente') login(); }
+        catch (erro) { mensagem(erro.message); }
+    };
+    if (!pinAtual) return;
+    document.querySelector('#turmas').onchange = ({target}) => { pinAtual = target.value; carregarRelatorio(); };
+    await carregarRelatorio();
+}
+
+async function carregarRelatorio() {
+    const pin = pinAtual;
+    const destino = document.querySelector('#relatorio');
+    try {
+        const {turma, inscritos, alunos, itens, total, totalMatematica, totalPortugues} = await api('docente/' + pin);
+        if (tela !== 'docente' || pin !== pinAtual || !destino.isConnected) return;
+        const n = alunos.length;
+        const soma = campo => alunos.reduce((acc, aluno) => acc + aluno[campo], 0);
+        destino.innerHTML = `<section><h2>${esc(turma.nome)}</h2>
+          <p>PIN <strong>${turma.pin}</strong> · ${turma.aberta?'Recebendo entregas':'Turma encerrada'}</p>
+          <div class="stats"><div><strong>${n}/${inscritos}</strong>Entregas / entradas</div><div><strong>${pct(soma('acertos'),n*total)}</strong>Média geral</div>
+          <div><strong>${pct(soma('matematica'),n*totalMatematica)}</strong>Média em Matemática</div><div><strong>${pct(soma('portugues'),n*totalPortugues)}</strong>Média em Português</div></div>
+          <p class="muted">As médias consideram somente as provas entregues. Pendentes: ${inscritos-n}.</p>
+          <div class="row no-print"><button class="secondary" id="atualizar">Atualizar</button><a class="button secondary" href="/api/docente/${pin}/csv">Baixar CSV</a>
+          <button class="secondary" id="imprimir">Imprimir / Salvar PDF</button>${turma.aberta?'<button class="accent" id="encerrar">Encerrar turma</button>':''}</div></section>
+          <section><h3>Resultado por aluno</h3>${n ? `<div class="scroll"><table><thead><tr><th>Nome</th><th>Matemática</th><th>Português</th><th>Total</th><th>Aproveitamento</th></tr></thead><tbody>
+          ${alunos.map(a => `<tr><td>${esc(a.nome)}</td><td>${a.matematica}/${totalMatematica}</td><td>${a.portugues}/${totalPortugues}</td><td>${a.acertos}/${total}</td><td>${pct(a.acertos,total)}</td></tr>`).join('')}</tbody></table></div>` : '<p>Nenhuma prova entregue.</p>'}</section>
+          <section><h3>Acertos por questão</h3><div class="scroll"><table><thead><tr><th>Questão</th><th>Área</th><th>Acertos</th></tr></thead><tbody>
+          ${itens.map((item,i) => `<tr><td>${i+1}. ${esc(item.texto)}</td><td>${esc(item.area)}</td><td>${pct(item.acertos,n)}${n?` (${item.acertos}/${n})`:''}</td></tr>`).join('')}</tbody></table></div></section>`;
+        document.querySelector('#atualizar').onclick = carregarRelatorio;
+        document.querySelector('#imprimir').onclick = () => window.print();
+        const encerrar = document.querySelector('#encerrar');
+        if (encerrar) encerrar.onclick = async () => {
+            if (!confirm('Encerrar esta turma? Isso bloqueia novas entradas e entregas pendentes.')) return;
+            encerrar.disabled = true;
+            try { await api('docente/encerrar', {pin}); await mostrarDocente(); }
+            catch (erro) { mensagem(erro.message); encerrar.disabled = false; }
+        };
+    } catch (erro) { if (pin === pinAtual && destino.isConnected) mensagem(erro.message); }
+}
+document.querySelector('#aluno').onclick = mostrarAluno;
+document.querySelector('#docente').onclick = mostrarDocente;
+mostrarAluno();
+</script>
+</body>
+</html>
