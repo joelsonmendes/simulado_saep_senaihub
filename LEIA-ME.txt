@@ -31,3 +31,26 @@ anteriores pelo aplicativo daquela versão. Crie turmas e PINs na V2.
 Para fazer backup, pare o servidor e copie a pasta. Por padrão, uma nova
 senha docente é gerada a cada início. Não exponha a aplicação à internet:
 a configuração fornecida usa HTTP e foi elaborada para aplicação local.
+
+Publicação na Vercel
+1. Crie ou selecione um banco PostgreSQL. No Supabase, execute o conteúdo de
+   banco_vercel.sql no SQL Editor. Use um projeto dedicado ao simulado e
+   mantenha o schema simulado_saep fora dos schemas expostos pela Data API.
+2. Na Vercel, importe o repositório, use a raiz do Git e o preset Other.
+   Mantenha os padrões do painel para o build. O vercel.json define public
+   como a pasta de arquivos estáticos.
+3. Em Settings > Environment Variables, configure:
+   DATABASE_URL: conexão PostgreSQL com SSL. No Supabase, use Session Pooler
+   com sslmode=require e a credencial autorizada a acessar o schema.
+   SAEP_SENHA: senha exclusiva e forte para o painel docente.
+   SAEP_SESSAO: segredo gerado com python -c "import secrets; print(secrets.token_hex(32))"
+   Cadastre os valores no ambiente a ser implantado e não os envie ao Git.
+4. Faça o deploy novamente após configurar as variáveis. Abra a URL HTTPS,
+   entre em Docente, crie uma turma de teste e entregue de outro dispositivo.
+   Confirme o relatório antes da turma real. Se houver proteção do deploy,
+   confirme que estudantes sem conta na Vercel conseguem abrir o link.
+5. O banco online inicia vazio e é independente do arquivo SQLite local.
+
+No GitHub público, o código das questões inclui o gabarito. A aplicação
+não envia esse campo nas respostas da API. Para uma avaliação que exige
+sigilo, use um caderno cujo gabarito não tenha sido publicado.

@@ -1,0 +1,7 @@
+.env
+.env.*
+*.sqlite3
+*.sqlite3-*
+*.csv
+__pycache__/
+.vercel/

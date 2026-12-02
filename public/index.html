@@ -119,7 +119,7 @@ function mostrarResultado() {
 }
 
 function login() {
-    app.innerHTML = `<section class="entry"><h2>Acesso do docente</h2><form><label for="senha">Senha exibida no computador que iniciou o simulado</label>
+    app.innerHTML = `<section class="entry"><h2>Acesso do docente</h2><form><label for="senha">Senha do docente</label>
     <input id="senha" type="password" name="senha" autocomplete="current-password" required><p class="message" role="alert"></p><button type="submit">Entrar no painel</button></form></section>`;
     formulario(async dados => { await api('login', dados); await mostrarDocente(); });
 }
